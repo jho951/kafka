@@ -1,0 +1,6 @@
+services:
+  kafka:
+    ports:
+      - "${KAFKA_BIND_HOST:?Set the Kafka server private IP}:${KAFKA_HOST_PORT:-9092}:9092"
+    environment:
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://${KAFKA_INTERNAL_HOST:-kafka-server}:19092,EXTERNAL://${KAFKA_ADVERTISED_HOST:?Set a reachable private IP or DNS}:${KAFKA_HOST_PORT:-9092}

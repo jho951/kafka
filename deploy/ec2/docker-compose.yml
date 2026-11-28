@@ -1,0 +1,60 @@
+services:
+  kafka:
+    image: ${KAFKA_IMAGE:-apache/kafka:4.1.2}
+    container_name: ${KAFKA_CONTAINER_NAME:-central-kafka-dev}
+    restart: unless-stopped
+    ports:
+      - "${KAFKA_BIND_HOST:?Set the Kafka server private IP}:${KAFKA_HOST_PORT:-9092}:9092"
+    stop_grace_period: 60s
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      CLUSTER_ID: ${KAFKA_CLUSTER_ID:?KAFKA_CLUSTER_ID is required}
+      KAFKA_LISTENERS: INTERNAL://:19092,EXTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://${KAFKA_INTERNAL_HOST:-kafka-server-dev}:19092,EXTERNAL://${KAFKA_ADVERTISED_HOST:?Set a reachable private IP or DNS}:${KAFKA_HOST_PORT:-9092}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_MIN_INSYNC_REPLICAS: 1
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 1
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: ${KAFKA_HEAP_OPTS:--Xms512m -Xmx512m}
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "localhost:19092", "--list"]
+      interval: 10s
+      timeout: 10s
+      start_period: 20s
+      retries: 18
+    networks:
+      service-shared:
+        aliases:
+          - ${KAFKA_INTERNAL_HOST:-kafka-server-dev}
+
+  topic-init:
+    image: ${KAFKA_IMAGE:-apache/kafka:4.1.2}
+    restart: "no"
+    profiles: [tools]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/opt/kafka/bin/kafka-topics.sh"]
+    command: ["--bootstrap-server", "${KAFKA_INTERNAL_HOST:-kafka-server-dev}:19092", "--create", "--if-not-exists", "--topic", "${DOCUMENTS_EVENTS_TOPIC:-document.events.v1}", "--partitions", "3", "--replication-factor", "1", "--config", "min.insync.replicas=1", "--config", "retention.ms=604800000", "--config", "cleanup.policy=delete"]
+    networks:
+      - service-shared
+
+volumes:
+  kafka_data:
+
+networks:
+  service-shared:
+    external: true
+    name: ${SERVICE_SHARED_NETWORK:-service-backbone-shared}
